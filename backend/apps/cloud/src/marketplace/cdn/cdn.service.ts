@@ -1,6 +1,5 @@
-import { createReadStream } from 'fs'
-import { unlink, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
+import { extname } from 'path'
+import { v4 as uuidv4 } from 'uuid'
 import { ConfigService } from '@nestjs/config'
 import { Injectable, InternalServerErrorException } from '@nestjs/common'
 import FormData from 'form-data'
@@ -20,19 +19,21 @@ export class CdnService {
    */
   async uploadFile(file: any): Promise<{ filename: string }> {
     try {
-      const filePath = `${tmpdir()}/${file.originalName}`
-      await writeFile(filePath, file.buffer)
-
+      const name = file.originalName || file.originalname || ''
+      const ext = extname(name)
+      const safeFileName = `${uuidv4()}${ext}`
+      
       const form = new FormData()
       form.append('token', this.configService.get('CDN_ACCESS_TOKEN'))
-      form.append('file', createReadStream(filePath))
+      form.append('file', file.buffer, { 
+        filename: safeFileName, 
+        contentType: file.mimetype 
+      })
+      
       const { data } = await this.httpService.axiosRef.post('file', form, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+        headers: form.getHeaders(),
       })
 
-      await unlink(filePath)
       return data
     } catch (error) {
       console.error(error)
